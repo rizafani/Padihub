@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { CheckCircle2, AlertCircle, X } from 'lucide-react';
-import { auth } from './lib/firebase';
 import {
   advancePlotStatus,
   createActivity,
@@ -20,7 +18,7 @@ import {
   updateDisease,
   updateHarvest,
   updatePlotDetails,
-} from './lib/firestoreService';
+} from './lib/localStore';
 import type {
   ActivityInput,
   DiseaseInput,
@@ -37,7 +35,6 @@ import type {
   TreatmentOutcome,
 } from './types/farming';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { AuthGate } from './components/AuthGate';
 import { Layout } from './components/Layout';
 import { OverviewPage } from './components/OverviewPage';
 import { PlotsPage } from './components/PlotsPage';
@@ -51,11 +48,7 @@ interface ToastState {
 }
 
 function FarmApp() {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-
   const [activeTab, setActiveTab] = useState<AppTab>('ringkasan');
-  const [loadingData, setLoadingData] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -76,58 +69,17 @@ function FarmApp() {
     }, 3600);
   }, []);
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-      setAuthReady(true);
-    });
-    return unsub;
+  const refreshData = useCallback(() => {
+    const data = fetchAllFarmData();
+    setPlots(data.plots);
+    setActivities(data.activities);
+    setDiseases(data.diseases);
+    setHarvests(data.harvests);
   }, []);
 
-  const refreshData = useCallback(
-    async (uid: string) => {
-      setLoadingData(true);
-      try {
-        const data = await fetchAllFarmData(uid);
-        setPlots(data.plots);
-        setActivities(data.activities);
-        setDiseases(data.diseases);
-        setHarvests(data.harvests);
-      } catch (err) {
-        let msg = 'Gagal memuat catatan dari server.';
-        if (err instanceof Error) {
-          try {
-            const parsed = JSON.parse(err.message);
-            if (parsed.error && parsed.error.toLowerCase().includes('quota exceeded')) {
-              msg = 'Kuota harian basis data tercapai. Silakan coba kembali besok.';
-            }
-          } catch {
-            // keep default message
-          }
-        }
-        showToast('error', msg);
-      } finally {
-        setLoadingData(false);
-      }
-    },
-    [showToast]
-  );
-
   useEffect(() => {
-    if (!authReady) return;
-    if (!user) {
-      setPlots([]);
-      setActivities([]);
-      setDiseases([]);
-      setHarvests([]);
-      return;
-    }
-    void refreshData(user.uid);
-  }, [authReady, user, refreshData]);
-
-  const handleSignOut = async () => {
-    await signOut(auth);
-  };
+    refreshData();
+  }, [refreshData]);
 
   const handlePrimaryAction = () => {
     if (activeTab === 'petak') {
@@ -157,7 +109,6 @@ function FarmApp() {
       }
       setHarvestModalOpen(true);
     } else {
-      // ringkasan
       if (plots.length === 0) {
         setActiveTab('petak');
         setPlotModalOpen(true);
@@ -179,80 +130,72 @@ function FarmApp() {
       ? 'Tambah Petak'
       : 'Catat Kegiatan';
 
-  const uid = user?.uid || '';
-
   const handleSavePlot = async (id: string | null, input: PlotInput) => {
-    if (!uid) return;
     if (id) {
-      await updatePlotDetails(id, input);
+      updatePlotDetails(id, input);
       showToast('success', 'Data petak sawah berhasil diperbarui.');
     } else {
-      await createPlot(uid, input);
+      createPlot(input);
       showToast('success', 'Petak sawah baru berhasil ditambahkan.');
     }
-    await refreshData(uid);
+    refreshData();
   };
 
   const handleAdvanceStatus = async (id: string, status: PlotStatus) => {
-    if (!uid) return;
     try {
-      await advancePlotStatus(id, status);
+      advancePlotStatus(id, status);
       showToast(
         'success',
         status === 'panen'
           ? 'Petak ditandai masuk masa panen.'
           : 'Musim tanam selesai dan diarsipkan.'
       );
-      await refreshData(uid);
+      refreshData();
     } catch {
       showToast('error', 'Tidak dapat memperbarui status petak.');
     }
   };
 
   const handleDeletePlot = async (id: string) => {
-    if (!uid) return;
     try {
-      await deletePlotAndChildren(uid, id, activities, diseases, harvests);
+      deletePlotAndChildren(id);
       showToast('success', 'Petak sawah dan seluruh catatannya berhasil dihapus.');
-      await refreshData(uid);
+      refreshData();
     } catch {
       showToast('error', 'Gagal menghapus petak sawah.');
     }
   };
 
   const handleSaveActivity = async (id: string | null, input: ActivityInput) => {
-    if (!uid) return;
     if (id) {
-      await updateActivity(id, input);
+      updateActivity(id, input);
       showToast('success', 'Catatan kegiatan berhasil diperbarui.');
     } else {
-      await createActivity(uid, input);
+      createActivity(input);
       showToast('success', 'Catatan kegiatan berhasil disimpan.');
     }
-    await refreshData(uid);
+    refreshData();
   };
 
   const handleDeleteActivity = async (id: string) => {
-    if (!uid) return;
     try {
-      await deleteActivity(id);
+      deleteActivity(id);
       showToast('success', 'Catatan kegiatan dihapus.');
-      await refreshData(uid);
+      refreshData();
     } catch {
       showToast('error', 'Gagal menghapus catatan kegiatan.');
     }
   };
 
   const handleSaveDisease = async (id: string | null, input: DiseaseInput) => {
-    if (!uid) return;
     if (id) {
-      await updateDisease(id, input);
+      updateDisease(id, input);
       showToast('success', 'Laporan kendala berhasil diperbarui.');
     } else {
-      await createDisease(uid, input);
+      createDisease(input);
       showToast('success', 'Laporan hama/penyakit berhasil disimpan.');
     }
-    await refreshData(uid);
+    refreshData();
   };
 
   const handleQuickOutcome = async (
@@ -260,57 +203,52 @@ function FarmApp() {
     outcome: TreatmentOutcome,
     resolvedDate: string
   ) => {
-    if (!uid) return;
     try {
-      await quickUpdateDiseaseOutcome(id, outcome, resolvedDate);
+      quickUpdateDiseaseOutcome(id, outcome, resolvedDate);
       showToast('success', 'Status penanganan berhasil diperbarui.');
-      await refreshData(uid);
+      refreshData();
     } catch {
       showToast('error', 'Gagal memperbarui status penanganan.');
     }
   };
 
   const handleDeleteDisease = async (id: string) => {
-    if (!uid) return;
     try {
-      await deleteDisease(id);
+      deleteDisease(id);
       showToast('success', 'Laporan kendala dihapus.');
-      await refreshData(uid);
+      refreshData();
     } catch {
       showToast('error', 'Gagal menghapus laporan kendala.');
     }
   };
 
   const handleSaveHarvest = async (id: string | null, input: HarvestInput) => {
-    if (!uid) return;
     if (id) {
-      await updateHarvest(id, input);
+      updateHarvest(id, input);
       showToast('success', 'Catatan hasil panen berhasil diperbarui.');
     } else {
-      await createHarvest(uid, input);
+      createHarvest(input);
       showToast('success', 'Hasil panen berhasil dicatat.');
     }
-    await refreshData(uid);
+    refreshData();
   };
 
   const handleDeleteHarvest = async (id: string) => {
-    if (!uid) return;
     try {
-      await deleteHarvest(id);
+      deleteHarvest(id);
       showToast('success', 'Catatan hasil panen dihapus.');
-      await refreshData(uid);
+      refreshData();
     } catch {
       showToast('error', 'Gagal menghapus catatan panen.');
     }
   };
 
   const handleLoadSample = async () => {
-    if (!uid) return;
     setSeeding(true);
     try {
-      await seedSampleFarmData(uid);
+      seedSampleFarmData();
       showToast('success', 'Contoh data musim tanam berhasil dimuat.');
-      await refreshData(uid);
+      refreshData();
     } catch {
       showToast('error', 'Gagal memuat contoh data.');
     } finally {
@@ -323,24 +261,10 @@ function FarmApp() {
     showToast('success', 'Laporan CSV sedang diunduh.');
   };
 
-  if (!authReady) {
-    return (
-      <div className="min-h-screen bg-[#F6F7F4] flex items-center justify-center p-6">
-        <p className="text-sm text-[#4B5951]">Memuat aplikasi...</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <AuthGate />;
-  }
-
   return (
     <Layout
       activeTab={activeTab}
       onSelectTab={setActiveTab}
-      user={user}
-      onSignOut={handleSignOut}
       onPrimaryAction={handlePrimaryAction}
       primaryActionLabel={primaryActionLabel}
       onExportCsv={handleExportCsv}
@@ -374,109 +298,93 @@ function FarmApp() {
         </div>
       )}
 
-      {loadingData ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Memuat data sawah">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-24 bg-white border border-[#DDE3DB] rounded-xl animate-pulse"
-              />
-            ))}
-          </div>
-          <div className="h-64 bg-white border border-[#DDE3DB] rounded-xl animate-pulse" />
-        </div>
-      ) : (
-        <>
-          {activeTab === 'ringkasan' && (
-            <OverviewPage
-              plots={plots}
-              activities={activities}
-              diseases={diseases}
-              harvests={harvests}
-              onNavigate={setActiveTab}
-              onAddPlot={() => {
-                setActiveTab('petak');
-                setPlotModalOpen(true);
-              }}
-              onAddActivity={() => {
-                setActiveTab('kegiatan');
-                setActivityModalOpen(true);
-              }}
-              onLoadSample={handleLoadSample}
-              seeding={seeding}
-            />
-          )}
+      {activeTab === 'ringkasan' && (
+        <OverviewPage
+          plots={plots}
+          activities={activities}
+          diseases={diseases}
+          harvests={harvests}
+          onNavigate={setActiveTab}
+          onAddPlot={() => {
+            setActiveTab('petak');
+            setPlotModalOpen(true);
+          }}
+          onAddActivity={() => {
+            setActiveTab('kegiatan');
+            setActivityModalOpen(true);
+          }}
+          onLoadSample={handleLoadSample}
+          seeding={seeding}
+        />
+      )}
 
-          {activeTab === 'petak' && (
-            <PlotsPage
-              plots={plots}
-              activities={activities}
-              diseases={diseases}
-              harvests={harvests}
-              modalOpen={plotModalOpen}
-              onOpenCreate={() => setPlotModalOpen(true)}
-              onCloseModal={() => setPlotModalOpen(false)}
-              onSavePlot={handleSavePlot}
-              onAdvanceStatus={handleAdvanceStatus}
-              onDeletePlot={handleDeletePlot}
-            />
-          )}
+      {activeTab === 'petak' && (
+        <PlotsPage
+          plots={plots}
+          activities={activities}
+          diseases={diseases}
+          harvests={harvests}
+          modalOpen={plotModalOpen}
+          onOpenCreate={() => setPlotModalOpen(true)}
+          onCloseModal={() => setPlotModalOpen(false)}
+          onSavePlot={handleSavePlot}
+          onAdvanceStatus={handleAdvanceStatus}
+          onDeletePlot={handleDeletePlot}
+        />
+      )}
 
-          {activeTab === 'kegiatan' && (
-            <ActivitiesPage
-              plots={plots}
-              activities={activities}
-              modalOpen={activityModalOpen}
-              onOpenCreate={() => setActivityModalOpen(true)}
-              onCloseModal={() => setActivityModalOpen(false)}
-              onSaveActivity={handleSaveActivity}
-              onDeleteActivity={handleDeleteActivity}
-              onNeedPlotFirst={() => {
-                setActiveTab('petak');
-                setPlotModalOpen(true);
-                showToast('error', 'Tambahkan petak sawah terlebih dahulu.');
-              }}
-            />
-          )}
+      {activeTab === 'kegiatan' && (
+        <ActivitiesPage
+          plots={plots}
+          activities={activities}
+          modalOpen={activityModalOpen}
+          onOpenCreate={() => setActivityModalOpen(true)}
+          onCloseModal={() => setActivityModalOpen(false)}
+          onSaveActivity={handleSaveActivity}
+          onDeleteActivity={handleDeleteActivity}
+          onNeedPlotFirst={() => {
+            setActiveTab('petak');
+            setPlotModalOpen(true);
+            showToast('error', 'Tambahkan petak sawah terlebih dahulu.');
+          }}
+        />
+      )}
 
-          {activeTab === 'penyakit' && (
-            <DiseasesPage
-              plots={plots}
-              diseases={diseases}
-              modalOpen={diseaseModalOpen}
-              onOpenCreate={() => setDiseaseModalOpen(true)}
-              onCloseModal={() => setDiseaseModalOpen(false)}
-              onSaveDisease={handleSaveDisease}
-              onQuickOutcome={handleQuickOutcome}
-              onDeleteDisease={handleDeleteDisease}
-              onNeedPlotFirst={() => {
-                setActiveTab('petak');
-                setPlotModalOpen(true);
-                showToast('error', 'Tambahkan petak sawah terlebih dahulu.');
-              }}
-            />
-          )}
+      {activeTab === 'penyakit' && (
+        <DiseasesPage
+          plots={plots}
+          diseases={diseases}
+          modalOpen={diseaseModalOpen}
+          onOpenCreate={() => setDiseaseModalOpen(true)}
+          onCloseModal={() => setDiseaseModalOpen(false)}
+          onSaveDisease={handleSaveDisease}
+          onQuickOutcome={handleQuickOutcome}
+          onDeleteDisease={handleDeleteDisease}
+          onNeedPlotFirst={() => {
+            setActiveTab('petak');
+            setPlotModalOpen(true);
+            showToast('error', 'Tambahkan petak sawah terlebih dahulu.');
+          }}
+        />
+      )}
 
-          {activeTab === 'panen' && (
-            <HarvestsPage
-              plots={plots}
-              activities={activities}
-              harvests={harvests}
-              modalOpen={harvestModalOpen}
-              onOpenCreate={() => setHarvestModalOpen(true)}
-              onCloseModal={() => setHarvestModalOpen(false)}
-              onSaveHarvest={handleSaveHarvest}
-              onDeleteHarvest={handleDeleteHarvest}
-              onExportCsv={handleExportCsv}
-              onNeedPlotFirst={() => {
-                setActiveTab('petak');
-                setPlotModalOpen(true);
-                showToast('error', 'Tambahkan petak sawah terlebih dahulu.');
-              }}
-            />
-          )}
-        </>
+      {activeTab === 'panen' && (
+        <HarvestsPage
+          plots={plots}
+          activities={activities}
+          harvests={harvests}
+          modalOpen={harvestModalOpen}
+          onOpenCreate={() => setHarvestModalOpen(true)}
+          onCloseModal={() => setHarvestModalOpen(false)}
+          onSaveHarvest={handleSaveHarvest}
+          onDeleteHarvest={handleDeleteHarvest}
+          onExportCsv={handleExportCsv}
+          onNeedPlotFirst={() => {
+            setActiveTab('petak');
+            setPlotModalOpen(true);
+            showToast('error', 'Tambahkan petak sawah terlebih dahulu.');
+          }}
+        />
       )}
     </Layout>
   );

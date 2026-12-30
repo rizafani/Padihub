@@ -18,8 +18,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
           readable =
             'Batas penggunaan harian basis data tercapai. Kuota akan direset otomatis besok.';
         } else if (parsed.error.toLowerCase().includes('permission')) {
-          readable =
-            'Akses ditolak saat memuat atau menyimpan data. Pastikan Anda masuk dengan akun yang benar.';
+          readable = 'Tidak dapat mengakses data saat ini. Silakan muat ulang aplikasi.';
         } else {
           readable = parsed.error;
         }

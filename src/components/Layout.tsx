@@ -6,17 +6,13 @@ import {
   Bug,
   Wheat,
   Plus,
-  LogOut,
   Download,
 } from 'lucide-react';
-import type { User } from 'firebase/auth';
 import type { AppTab } from '../types/farming';
 
 interface LayoutProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
-  user: User;
-  onSignOut: () => void;
   onPrimaryAction: () => void;
   primaryActionLabel: string;
   onExportCsv: () => void;
@@ -43,8 +39,6 @@ const TAB_TITLES: Record<AppTab, string> = {
 export function Layout({
   activeTab,
   onSelectTab,
-  user,
-  onSignOut,
   onPrimaryAction,
   primaryActionLabel,
   onExportCsv,
@@ -98,22 +92,11 @@ export function Layout({
               Unduh Laporan CSV
             </button>
           )}
-          <div className="px-3 py-2 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#17211C] truncate">
-                {user.displayName || 'Petani'}
-              </p>
-              <p className="text-[11px] text-[#6C7B72] truncate">{user.email}</p>
-            </div>
-            <button
-              type="button"
-              onClick={onSignOut}
-              title="Keluar akun"
-              aria-label="Keluar akun"
-              className="p-2 text-[#4B5951] hover:text-[#B91C1C] hover:bg-[#FDECEC] rounded-lg transition-colors shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+          <div className="px-3 py-1.5">
+            <p className="text-[11px] font-medium text-[#4B5951]">Tersimpan di perangkat</p>
+            <p className="text-[11px] text-[#6C7B72] mt-0.5 leading-snug">
+              Gunakan Unduh CSV untuk cadangan data.
+            </p>
           </div>
         </div>
       </aside>
@@ -145,14 +128,6 @@ export function Layout({
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>{primaryActionLabel}</span>
-            </button>
-            <button
-              type="button"
-              onClick={onSignOut}
-              aria-label="Keluar akun"
-              className="lg:hidden p-2 text-[#4B5951] hover:text-[#B91C1C] hover:bg-[#FDECEC] rounded-lg transition-colors shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
-            >
-              <LogOut className="w-4 h-4" />
             </button>
           </div>
         </header>
