@@ -1,0 +1,310 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Primitives ----
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isOptionalDateStr(val) {
+      return val is string && val.size() <= 10 && val.matches('^([0-9]{4}-[0-9]{2}-[0-9]{2})?$');
+    }
+
+    function ownsParentPlot(plotId) {
+      return exists(/databases/$(database)/documents/plots/$(plotId)) &&
+        get(/databases/$(database)/documents/plots/$(plotId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints (verbatim constraints from firebase-blueprint.json) ----
+    function isValidPlot(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'location', 'seasonLabel', 'variety', 'areaM2',
+          'plantingDate', 'plantingMethod', 'waterSource', 'seedAmountKg',
+          'targetHarvestDate', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'location', 'seasonLabel', 'variety', 'areaM2',
+          'plantingDate', 'plantingMethod', 'waterSource', 'seedAmountKg',
+          'targetHarvestDate', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.location is string && data.location.size() <= 120 &&
+        data.seasonLabel is string && data.seasonLabel.size() >= 1 && data.seasonLabel.size() <= 60 &&
+        data.variety is string && data.variety.size() >= 1 && data.variety.size() <= 80 &&
+        data.areaM2 is number && data.areaM2 > 0 && data.areaM2 <= 10000000 &&
+        isDateStr(data.plantingDate) &&
+        data.plantingMethod in [
+          'Tanam Pindah (Tandur)',
+          'Tabur Benih Langsung (Tabela)',
+          'Jajar Legowo 2:1',
+          'Jajar Legowo 4:1',
+          'SRI'
+        ] &&
+        data.waterSource in [
+          'Irigasi Teknis',
+          'Irigasi Semi-Teknis',
+          'Tadah Hujan',
+          'Pompa / Sumur Bor'
+        ] &&
+        data.seedAmountKg is number && data.seedAmountKg >= 0 && data.seedAmountKg <= 100000 &&
+        isOptionalDateStr(data.targetHarvestDate) &&
+        data.status in ['aktif', 'panen', 'selesai'] &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlotStatusTransition(oldStatus, newStatus) {
+      return oldStatus != 'selesai' && (
+        (oldStatus == 'aktif' && newStatus in ['aktif', 'panen', 'selesai']) ||
+        (oldStatus == 'panen' && newStatus in ['panen', 'selesai'])
+      );
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll([
+          'ownerId', 'plotId', 'plotName', 'type', 'date', 'hst', 'title',
+          'productName', 'productCategory', 'activeIngredient', 'dosage',
+          'dosageUnit', 'waterVolumeL', 'method', 'target', 'costIdr',
+          'weather', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'plotId', 'plotName', 'type', 'date', 'hst', 'title',
+          'productName', 'productCategory', 'activeIngredient', 'dosage',
+          'dosageUnit', 'waterVolumeL', 'method', 'target', 'costIdr',
+          'weather', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.plotId) &&
+        data.plotName is string && data.plotName.size() >= 1 && data.plotName.size() <= 80 &&
+        data.type in ['penanaman', 'pemupukan', 'penyemprotan', 'perawatan'] &&
+        isDateStr(data.date) &&
+        data.hst is number && data.hst >= -60 && data.hst <= 365 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.productName is string && data.productName.size() <= 120 &&
+        data.productCategory is string && data.productCategory.size() <= 80 &&
+        data.activeIngredient is string && data.activeIngredient.size() <= 120 &&
+        data.dosage is number && data.dosage >= 0 && data.dosage <= 100000 &&
+        data.dosageUnit in ['kg', 'liter', 'ml', 'gram', 'sak', 'tangki', 'bungkus'] &&
+        data.waterVolumeL is number && data.waterVolumeL >= 0 && data.waterVolumeL <= 100000 &&
+        data.method is string && data.method.size() <= 80 &&
+        data.target is string && data.target.size() <= 120 &&
+        data.costIdr is number && data.costIdr >= 0 && data.costIdr <= 1000000000 &&
+        data.weather is string && data.weather.size() <= 60 &&
+        data.notes is string && data.notes.size() <= 600 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDisease(data) {
+      return data.keys().hasAll([
+          'ownerId', 'plotId', 'plotName', 'detectedDate', 'hst', 'name',
+          'category', 'severity', 'affectedPercent', 'symptoms', 'treatment',
+          'medicineUsed', 'treatmentOutcome', 'estimatedLossKg',
+          'resolvedDate', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'plotId', 'plotName', 'detectedDate', 'hst', 'name',
+          'category', 'severity', 'affectedPercent', 'symptoms', 'treatment',
+          'medicineUsed', 'treatmentOutcome', 'estimatedLossKg',
+          'resolvedDate', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.plotId) &&
+        data.plotName is string && data.plotName.size() >= 1 && data.plotName.size() <= 80 &&
+        isDateStr(data.detectedDate) &&
+        data.hst is number && data.hst >= -60 && data.hst <= 365 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.category in ['hama', 'penyakit', 'gulma', 'defisiensi', 'cuaca'] &&
+        data.severity in ['ringan', 'sedang', 'berat'] &&
+        data.affectedPercent is number && data.affectedPercent >= 0 && data.affectedPercent <= 100 &&
+        data.symptoms is string && data.symptoms.size() >= 1 && data.symptoms.size() <= 400 &&
+        data.treatment is string && data.treatment.size() <= 400 &&
+        data.medicineUsed is string && data.medicineUsed.size() <= 160 &&
+        data.treatmentOutcome in ['belum_ditangani', 'membaik', 'terkendali', 'tidak_efektif'] &&
+        data.estimatedLossKg is number && data.estimatedLossKg >= 0 && data.estimatedLossKg <= 500000 &&
+        isOptionalDateStr(data.resolvedDate) &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHarvest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'plotId', 'plotName', 'harvestDate', 'hst', 'yieldGkpKg',
+          'yieldGkgKg', 'moisturePercent', 'qualityGrade', 'pricePerKgIdr',
+          'totalRevenueIdr', 'harvestCostIdr', 'soldTo', 'evaluation',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'plotId', 'plotName', 'harvestDate', 'hst', 'yieldGkpKg',
+          'yieldGkgKg', 'moisturePercent', 'qualityGrade', 'pricePerKgIdr',
+          'totalRevenueIdr', 'harvestCostIdr', 'soldTo', 'evaluation',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        isValidId(data.plotId) &&
+        data.plotName is string && data.plotName.size() >= 1 && data.plotName.size() <= 80 &&
+        isDateStr(data.harvestDate) &&
+        data.hst is number && data.hst >= 1 && data.hst <= 365 &&
+        data.yieldGkpKg is number && data.yieldGkpKg > 0 && data.yieldGkpKg <= 1000000 &&
+        data.yieldGkgKg is number && data.yieldGkgKg >= 0 && data.yieldGkgKg <= 1000000 &&
+        data.moisturePercent is number && data.moisturePercent >= 0 && data.moisturePercent <= 45 &&
+        data.qualityGrade in ['Super / Premium', 'Baik (Medium)', 'Cukup', 'Rendah / Susut'] &&
+        data.pricePerKgIdr is number && data.pricePerKgIdr >= 0 && data.pricePerKgIdr <= 1000000 &&
+        data.totalRevenueIdr is number && data.totalRevenueIdr >= 0 && data.totalRevenueIdr <= 10000000000 &&
+        data.harvestCostIdr is number && data.harvestCostIdr >= 0 && data.harvestCostIdr <= 1000000000 &&
+        data.soldTo is string && data.soldTo.size() <= 120 &&
+        data.evaluation is string && data.evaluation.size() <= 600 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---- Collection: /plots/{plotId} ----
+    match /plots/{plotId} {
+      allow get: if isSignedIn() && isValidId(plotId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(plotId) &&
+        isValidPlot(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidPlot(incoming()) &&
+        isVerifiedUser() &&
+        isValidId(plotId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isValidPlotStatusTransition(existing().status, incoming().status) && (
+          // Action 1: Update plot details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'location', 'seasonLabel', 'variety', 'areaM2',
+            'plantingDate', 'plantingMethod', 'waterSource', 'seedAmountKg',
+            'targetHarvestDate', 'notes', 'updatedAt'
+          ]) ||
+          // Action 2: Advance season status
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(plotId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- Collection: /activities/{activityId} ----
+    match /activities/{activityId} {
+      allow get: if isSignedIn() && isValidId(activityId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(activityId) &&
+        isValidActivity(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsParentPlot(incoming().plotId);
+      allow update: if isValidActivity(incoming()) &&
+        isVerifiedUser() &&
+        isValidId(activityId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().plotId == existing().plotId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'plotName', 'type', 'date', 'hst', 'title', 'productName',
+          'productCategory', 'activeIngredient', 'dosage', 'dosageUnit',
+          'waterVolumeL', 'method', 'target', 'costIdr', 'weather',
+          'notes', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(activityId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- Collection: /diseases/{diseaseId} ----
+    match /diseases/{diseaseId} {
+      allow get: if isSignedIn() && isValidId(diseaseId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(diseaseId) &&
+        isValidDisease(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsParentPlot(incoming().plotId);
+      allow update: if isValidDisease(incoming()) &&
+        isVerifiedUser() &&
+        isValidId(diseaseId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().plotId == existing().plotId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Edit full disease record
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'plotName', 'detectedDate', 'hst', 'name', 'category',
+            'severity', 'affectedPercent', 'symptoms', 'treatment',
+            'medicineUsed', 'treatmentOutcome', 'estimatedLossKg',
+            'resolvedDate', 'notes', 'updatedAt'
+          ]) ||
+          // Action 2: Quick outcome status update
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'treatmentOutcome', 'resolvedDate', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(diseaseId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ---- Collection: /harvests/{harvestId} ----
+    match /harvests/{harvestId} {
+      allow get: if isSignedIn() && isValidId(harvestId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() &&
+        isValidId(harvestId) &&
+        isValidHarvest(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsParentPlot(incoming().plotId);
+      allow update: if isValidHarvest(incoming()) &&
+        isVerifiedUser() &&
+        isValidId(harvestId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().plotId == existing().plotId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'plotName', 'harvestDate', 'hst', 'yieldGkpKg', 'yieldGkgKg',
+          'moisturePercent', 'qualityGrade', 'pricePerKgIdr',
+          'totalRevenueIdr', 'harvestCostIdr', 'soldTo', 'evaluation',
+          'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(harvestId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "entities": {
+    "Plot": {
+      "title": "Petak Sawah & Musim Tanam",
+      "description": "Data induk satu petak sawah untuk satu siklus musim tanam padi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 120 },
+        "seasonLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "variety": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "areaM2": { "type": "number", "description": "Luas petak dalam meter persegi (> 0, <= 10000000)" },
+        "plantingDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "plantingMethod": {
+          "type": "string",
+          "enum": ["Tanam Pindah (Tandur)", "Tabur Benih Langsung (Tabela)", "Jajar Legowo 2:1", "Jajar Legowo 4:1", "SRI"],
+          "maxLength": 40
+        },
+        "waterSource": {
+          "type": "string",
+          "enum": ["Irigasi Teknis", "Irigasi Semi-Teknis", "Tadah Hujan", "Pompa / Sumur Bor"],
+          "maxLength": 40
+        },
+        "seedAmountKg": { "type": "number", "description": "Jumlah benih dalam kg (>= 0, <= 100000)" },
+        "targetHarvestDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "status": { "type": "string", "enum": ["aktif", "panen", "selesai"], "maxLength": 16 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "name", "location", "seasonLabel", "variety", "areaM2",
+        "plantingDate", "plantingMethod", "waterSource", "seedAmountKg",
+        "targetHarvestDate", "status", "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Activity": {
+      "title": "Catatan Kegiatan Sawah",
+      "description": "Log harian kegiatan penanaman, pemupukan, penyemprotan obat, dan perawatan sawah.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plotId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plotName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["penanaman", "pemupukan", "penyemprotan", "perawatan"], "maxLength": 20 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "hst": { "type": "number", "description": "Hari Setelah Tanam (-60 sampai 365)" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "productName": { "type": "string", "maxLength": 120 },
+        "productCategory": { "type": "string", "maxLength": 80 },
+        "activeIngredient": { "type": "string", "maxLength": 120 },
+        "dosage": { "type": "number", "description": "Jumlah dosis (>= 0, <= 100000)" },
+        "dosageUnit": { "type": "string", "enum": ["kg", "liter", "ml", "gram", "sak", "tangki", "bungkus"], "maxLength": 16 },
+        "waterVolumeL": { "type": "number", "description": "Volume air semprot liter (>= 0, <= 100000)" },
+        "method": { "type": "string", "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 120 },
+        "costIdr": { "type": "number", "description": "Biaya dalam rupiah (>= 0, <= 1000000000)" },
+        "weather": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "plotId", "plotName", "type", "date", "hst", "title",
+        "productName", "productCategory", "activeIngredient", "dosage", "dosageUnit",
+        "waterVolumeL", "method", "target", "costIdr", "weather", "notes",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "Disease": {
+      "title": "Kendala Hama dan Penyakit",
+      "description": "Catatan serangan hama, penyakit tanaman, gulma, defisiensi unsur, atau kendala cuaca.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plotId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plotName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "detectedDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "hst": { "type": "number", "description": "Hari Setelah Tanam (-60 sampai 365)" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["hama", "penyakit", "gulma", "defisiensi", "cuaca"], "maxLength": 20 },
+        "severity": { "type": "string", "enum": ["ringan", "sedang", "berat"], "maxLength": 16 },
+        "affectedPercent": { "type": "number", "description": "Persentase area terdampak (0 sampai 100)" },
+        "symptoms": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "treatment": { "type": "string", "maxLength": 400 },
+        "medicineUsed": { "type": "string", "maxLength": 160 },
+        "treatmentOutcome": {
+          "type": "string",
+          "enum": ["belum_ditangani", "membaik", "terkendali", "tidak_efektif"],
+          "maxLength": 24
+        },
+        "estimatedLossKg": { "type": "number", "description": "Estimasi kehilangan hasil kg (>= 0, <= 500000)" },
+        "resolvedDate": { "type": "string", "maxLength": 10, "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "plotId", "plotName", "detectedDate", "hst", "name",
+        "category", "severity", "affectedPercent", "symptoms", "treatment",
+        "medicineUsed", "treatmentOutcome", "estimatedLossKg", "resolvedDate",
+        "notes", "createdAt", "updatedAt"
+      ]
+    },
+    "Harvest": {
+      "title": "Hasil Panen Padi",
+      "description": "Catatan produksi panen gabah, kadar air, mutu, harga jual, dan evaluasi musim tanam.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plotId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plotName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "harvestDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "hst": { "type": "number", "description": "Umur panen HST (1 sampai 365)" },
+        "yieldGkpKg": { "type": "number", "description": "Hasil Gabah Kering Panen dalam kg (> 0, <= 1000000)" },
+        "yieldGkgKg": { "type": "number", "description": "Hasil Gabah Kering Giling dalam kg (>= 0, <= 1000000)" },
+        "moisturePercent": { "type": "number", "description": "Kadar air gabah persen (0 sampai 45)" },
+        "qualityGrade": {
+          "type": "string",
+          "enum": ["Super / Premium", "Baik (Medium)", "Cukup", "Rendah / Susut"],
+          "maxLength": 30
+        },
+        "pricePerKgIdr": { "type": "number", "description": "Harga jual per kg rupiah (>= 0, <= 1000000)" },
+        "totalRevenueIdr": { "type": "number", "description": "Total pendapatan kotor rupiah (>= 0, <= 10000000000)" },
+        "harvestCostIdr": { "type": "number", "description": "Biaya panen rupiah (>= 0, <= 1000000000)" },
+        "soldTo": { "type": "string", "maxLength": 120 },
+        "evaluation": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "plotId", "plotName", "harvestDate", "hst", "yieldGkpKg",
+        "yieldGkgKg", "moisturePercent", "qualityGrade", "pricePerKgIdr",
+        "totalRevenueIdr", "harvestCostIdr", "soldTo", "evaluation",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/plots/{plotId}": {
+      "schema": { "$ref": "Plot" },
+      "description": "Daftar petak sawah dan siklus musim tanam milik pengguna."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "Activity" },
+      "description": "Riwayat kegiatan penanaman, pemupukan, penyemprotan obat, dan perawatan."
+    },
+    "/diseases/{diseaseId}": {
+      "schema": { "$ref": "Disease" },
+      "description": "Laporan kendala hama, penyakit, gulma, defisiensi, dan cuaca."
+    },
+    "/harvests/{harvestId}": {
+      "schema": { "$ref": "Harvest" },
+      "description": "Catatan hasil panen, mutu gabah, dan pendapatan penjualan."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "PadiNote — Catatan Pertanian Padi",
+  "description": "Aplikasi pencatat kegiatan pertanian padi mulai dari penanaman, pemupukan, penyemprotan obat, kendala hama dan penyakit, hingga hasil panen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
